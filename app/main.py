@@ -1,5 +1,6 @@
 """Food-101 classifier API. Preprocessing and model come from kaggle/train.py."""
 import json
+import threading
 from pathlib import Path
 
 import torch
@@ -19,6 +20,7 @@ CLASSES = ckpt["classes"]
 model = build_model(len(CLASSES))
 model.load_state_dict(ckpt["state_dict"])
 model.eval()
+slots = threading.Semaphore(2)  # 2 vCPUs: extra requests wait instead of using up the RAM
 
 app = FastAPI(title="FA23-BCS-046 Food-101")
 
@@ -35,11 +37,12 @@ def accuracy():
 
 @app.post("/predict")
 def predict(image: UploadFile = File(...)):
-    try:
-        pixels = load_image(image.file)
-    except Exception:
-        raise HTTPException(400, "could not read the image")
-    with torch.inference_mode():
-        probs = model(to_input(torch.tensor(pixels)[None])).softmax(1)[0]
+    with slots:
+        try:
+            pixels = load_image(image.file)
+        except Exception:
+            raise HTTPException(400, "could not read the image")
+        with torch.inference_mode():
+            probs = model(to_input(torch.tensor(pixels)[None])).softmax(1)[0]
     conf, i = probs.max(0)
     return {"label": CLASSES[i], "confidence": round(conf.item(), 4)}

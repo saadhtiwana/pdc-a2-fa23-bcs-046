@@ -227,6 +227,22 @@ def read_ids(path):
     return [l.strip() for l in open(path) if l.strip()]
 
 
+def read_batch(path, images, classes, exclude):
+    """Rows of a batch CSV as (image_id, label). The class always comes from the label column."""
+    rows, skipped = {}, []
+    with open(path, newline="", encoding="utf-8-sig") as f:  # utf-8-sig also accepts a BOM
+        reader = csv.DictReader(f, skipinitialspace=True)
+        reader.fieldnames = [(n or "").strip().lower() for n in reader.fieldnames or []]
+        for r in reader:
+            x, label = (r.get("image_id") or "").strip(), (r.get("label") or "").strip()
+            if label in classes and x and x not in exclude and (images / f"{x}.jpg").is_file():
+                rows[x, label] = None  # a dict drops duplicates and keeps the order
+            else:
+                skipped.append((x, label))
+    print(f"{path.name}: {len(rows)} usable rows, {len(skipped)} skipped {skipped[:5]}")
+    return list(rows)
+
+
 def main():
     t0 = time.time()
     gpus = torch.cuda.device_count()
@@ -254,14 +270,7 @@ def main():
     if not bench and not first:
         old = json.loads((ckpt / "metrics.json").read_text())
         assert batch != "none", "model.pt exists but there is no batch to train on"
-        tests, new = set(test), []
-        with open(data / f"{batch}.csv", newline="", encoding="utf-8-sig") as f:
-            for r in csv.DictReader(f):
-                x, label = r["image_id"].strip(), r["label"].strip()  # class comes from "label"
-                if label in cls and x not in tests and (images / f"{x}.jpg").is_file():
-                    new.append((x, label))
-                else:
-                    print("skipped batch row:", r)
+        new = read_batch(data / f"{batch}.csv", images, cls, set(test))
         assert new, f"{batch}.csv has no usable rows"
         replay = random.Random(f"{batch}-{old['model_version']}").sample(rows, min(REPLAY, len(rows)))
         rows = new + replay
@@ -305,6 +314,8 @@ def main():
         "student_id": STUDENT_ID,
     }
     (WORK / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    if (data / "run_id.txt").is_file():  # lets Jenkins check that this output belongs to its build
+        shutil.copy(data / "run_id.txt", WORK / "run_id.txt")
     print(f"this run took {minutes} min on {gpus} GPUs")
     print("METRICS:", json.dumps(metrics))
 
