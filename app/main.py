@@ -26,23 +26,27 @@ app = FastAPI(title="FA23-BCS-046 Food-101")
 
 
 @app.get("/")
-def home():
+async def home():
     return {"app": "Food-101 classifier", "endpoints": ["GET /accuracy", "POST /predict"]}
 
 
 @app.get("/accuracy")
-def accuracy():
+async def accuracy():  # async: still answers when all prediction threads are busy
     return {k: METRICS[k] for k in KEYS}
 
 
 @app.post("/predict")
 def predict(image: UploadFile = File(...)):
-    with slots:
+    if not slots.acquire(timeout=60):
+        raise HTTPException(503, "busy, try again")
+    try:
         try:
             pixels = load_image(image.file)
         except Exception:
             raise HTTPException(400, "could not read the image")
         with torch.inference_mode():
             probs = model(to_input(torch.tensor(pixels)[None])).softmax(1)[0]
+    finally:
+        slots.release()
     conf, i = probs.max(0)
     return {"label": CLASSES[i], "confidence": round(conf.item(), 4)}

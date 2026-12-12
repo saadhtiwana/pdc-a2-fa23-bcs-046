@@ -31,6 +31,7 @@ check("extra columns, other order", b"id,label,image_id,note\n7,apple_pie,apple_
 check("empty lines and short rows", b"image_id,label\n\napple_pie/1,apple_pie\n\n,\nwaffles/2\n\n", [A])
 check("class comes from label, not the path", b"image_id,label\nwaffles/2,apple_pie\n", [("waffles/2", "apple_pie")])
 check("test.txt image is refused", b"image_id,label\napple_pie/1,apple_pie\nwaffles/2,waffles\n", [A], ["waffles/2"])
+check("test image behind a disguised path", b"image_id,label\nwaffles//2,waffles\nwaffles/./2,waffles\n../x/waffles/2,waffles\napple_pie/1,apple_pie\n", [A], ["waffles/2"])
 check("unknown class or missing image", b"image_id,label\npizza/1,pizza\nwaffles/9999,waffles\nwaffles/2,waffles\n", [W])
 for n in (10, 1500):
     rows = everything[:n]  # ids that are in no train.txt: only the image has to exist

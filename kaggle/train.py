@@ -4,7 +4,7 @@
   bench   - MODE = "bench": time one full epoch on 1 GPU and one on 2 GPUs
 The app imports load_image / to_input / build_model from this file, so serving uses
 exactly the same preprocessing as the test evaluation here."""
-import csv, json, math, os, random, shutil, time
+import csv, json, math, os, random, re, shutil, time
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -235,7 +235,8 @@ def read_batch(path, images, classes, exclude):
         reader.fieldnames = [(n or "").strip().lower() for n in reader.fieldnames or []]
         for r in reader:
             x, label = (r.get("image_id") or "").strip(), (r.get("label") or "").strip()
-            if label in classes and x and x not in exclude and (images / f"{x}.jpg").is_file():
+            # strict id format, so "a//1" or "../" cannot hide a test image from the exclude check
+            if label in classes and re.fullmatch(r"[a-z_]+/[0-9]+", x) and x not in exclude and (images / f"{x}.jpg").is_file():
                 rows[x, label] = None  # a dict drops duplicates and keeps the order
             else:
                 skipped.append((x, label))
