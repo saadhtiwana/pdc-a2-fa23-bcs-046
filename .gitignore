@@ -1,0 +1,14 @@
+# model + secrets never go to GitHub
+*.pt
+/metrics.json
+kaggle.json
+*.pem
+*token*
+*password*
+/infra/
+/a2-resources.md
+/.claude/
+/CLAUDE.md
+__pycache__/
+.DS_Store
+.venv/
