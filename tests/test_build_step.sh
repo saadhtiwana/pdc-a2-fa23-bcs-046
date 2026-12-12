@@ -4,6 +4,7 @@ HERE=$(cd "$(dirname "$0")/.." && pwd); T=$(mktemp -d); PASS=0; FAIL=0
 export ST=$T/state PATH=$T/bin:$PATH; mkdir -p "$T/bin"
 cat > "$T/bin/sleep" <<'S'
 #!/bin/bash
+[ -z "$START" ] || /bin/sleep 1  # only the total-limit test needs real time
 S
 cat > "$T/bin/kaggle" <<'S'
 #!/bin/bash
@@ -18,7 +19,8 @@ case "$1 $2" in
   "datasets status") echo ready ;;
   "datasets download") mkdir -p $D; later ds "$DS_SLOW" && cp $ST/run_id.txt $D/ || echo old > $D/run_id.txt ;;
   "kernels push") later push "$SLOT_BUSY" && echo "Kernel version 9 successfully pushed." || echo "Kernel push error: Maximum batch GPU session count of 2 reached." ;;
-  "kernels status") later st 2 && echo "has status \"KernelWorkerStatus.${KSTATUS:-COMPLETE}\"" || echo 'has status "KernelWorkerStatus.RUNNING"' ;;
+  "kernels status") later q "$QUEUED" || { echo 'has status "KernelWorkerStatus.QUEUED"'; exit; }
+     later st 2 && echo "has status \"KernelWorkerStatus.${KSTATUS:-COMPLETE}\"" || echo 'has status "KernelWorkerStatus.RUNNING"' ;;
   "kernels logs") echo "some kaggle log" ;;
   "kernels output") later out "$OUT_LATE" || exit 0
      echo m > $D/model.pt; cp $ST/run_id.txt $D/; [ -n "$STALE" ] && echo old-run > $D/run_id.txt
@@ -54,7 +56,7 @@ csv() { for f in "$@"; do echo "image_id,label$RANDOM" > data/$f.csv; done; }
 run() {  # run "<name>" <exit code> "<text in log>" <app version after> [VAR=value...]
   local name=$1 code=$2 text=$3 app=$4; shift 4
   env KAGGLE_JSON="$T/kaggle.json" DOCKERHUB_USER=u DOCKERHUB_TOKEN=TOK-SECRET BUILD_NUMBER=7 NEW=0.85 "$@" \
-    bash "$HERE/jenkins/build-step.sh" > "$T/log" 2>&1; local got=$?
+    bash -c 'SECONDS=${START:-0}; . "$0"' "$HERE/jenkins/build-step.sh" > "$T/log" 2>&1; local got=$?
   local now; now=$(cat $ST/app 2>/dev/null || echo none); local why=""
   [ $got = $code ] || why+=" exit=$got"; grep -qF -- "$text" "$T/log" || why+=" missing '$text'"
   [ "$now" = $app ] || why+=" app=$now"; grep -q SECRET "$T/log" && why+=" SECRET IN LOG"
@@ -81,7 +83,9 @@ repo; csv batch_02; commit b;                         run "GPU slots busy, then 
 repo; csv batch_02; commit b;                         run "GPU slots never free" 1 "kernel push failed" build-0 SLOT_BUSY=99
 repo; csv batch_02; commit b;                         run "Kaggle run error" 1 "Kaggle run failed" build-0 KSTATUS=ERROR
 repo; csv batch_02; commit b;                         run "Kaggle run cancelled" 1 "Kaggle run failed" build-0 KSTATUS=CANCEL_ACKNOWLEDGED
-repo; csv batch_02; commit b;                         run "Kaggle run never ends (40-min cap)" 1 "timed out" build-0 KSTATUS=RUNNING
+repo; csv batch_02; commit b;                         run "Kaggle run never ends (40-min cap)" 1 "timed out (40 min running" build-0 KSTATUS=RUNNING
+repo; csv batch_02; commit b;                         run "long GPU queue (45 min), then a normal run" 0 "model deployed" build-7 QUEUED=90
+repo; csv batch_02; commit b;                         run "GPU queue never ends (total limit)" 1 "timed out (0 min running" build-0 QUEUED=99999 START=3298
 repo; csv batch_02; commit b;                         run "output appears late" 0 "model deployed" build-7 OUT_LATE=3
 repo; csv batch_02; commit b;                         run "output of an older run is refused" 1 "output is not from this run" build-0 STALE=1
 repo; csv batch_02; commit b;                         run "dataset still processing, then ready" 0 "model deployed" build-7 DS_SLOW=5

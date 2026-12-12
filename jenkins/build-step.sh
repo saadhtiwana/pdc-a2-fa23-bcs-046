@@ -68,19 +68,20 @@ for i in $(seq 1 10); do                                # only 2 GPU sessions ar
 done
 [[ "$PUSH" == *"successfully pushed"* ]] || { echo "kernel push failed"; exit 1; }
 
-phase "3. wait for the run (40 minutes at most)"
-DONE=no; LAST=""
-for i in $(seq 1 80); do
+phase "3. wait for the run (40 minutes of running at most)"
+DONE=no; LAST=""; RAN=0                                 # queue time does not count as running,
+while [ $RAN -lt 80 ] && [ $SECONDS -lt 3300 ]; do      # but Kaggle must finish 55 min after the build started
   sleep 30
   STATUS=$(kaggle kernels status $KERNEL 2>&1 || true)
   [ "$STATUS" = "$LAST" ] || echo "$(date +%T) $STATUS"
   LAST=$STATUS
   case "$STATUS" in
     *Status.COMPLETE*) DONE=yes; break ;;
+    *Status.RUNNING*) RAN=$((RAN + 1)) ;;
     *Status.ERROR*|*Status.CANCEL*) echo "Kaggle run failed"; kaggle kernels logs $KERNEL 2>&1 | tail -40 || true; exit 1 ;;
   esac
 done
-[ $DONE = yes ] || { echo "Kaggle run timed out after 40 minutes"; exit 1; }
+[ $DONE = yes ] || { echo "Kaggle run timed out ($((RAN / 2)) min running, $((SECONDS / 60)) min in total)"; exit 1; }
 
 phase "4. download model.pt and metrics.json"
 for i in $(seq 1 10); do                                # the output can appear a little after COMPLETE
