@@ -21,7 +21,7 @@ INPUT = Path(LOCAL, "input") if LOCAL else Path("/kaggle/input")
 WORK = Path(LOCAL, "working") if LOCAL else Path("/kaggle/working")
 CACHE_FILE = Path(LOCAL or "/tmp", "images.u8")
 
-STORE, CROP = 288, 256  # short side / network input
+STORE, CROP = 288, 256  # cached image size / network input
 BATCH = 8 if LOCAL else 96  # per GPU
 FIRST_EPOCHS, MIN_EPOCHS, MAX_MINUTES = (2, 2, 80) if LOCAL else (20, 15, 80)
 RETRAIN_EPOCHS, REPLAY = 5, 30_000
@@ -30,12 +30,11 @@ MEAN, STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 # ---------- shared with the app ----------
 def load_image(src):
-    """JPEG -> RGB, short side 288, centre crop 288x288, uint8."""
+    """JPEG -> RGB, centre square, resized to 288x288, uint8."""
     img = Image.open(src).convert("RGB")
-    s = STORE / min(img.size)
-    img = img.resize([max(STORE, round(d * s)) for d in img.size], Image.BILINEAR)
-    l, t = (img.width - STORE) // 2, (img.height - STORE) // 2
-    return np.asarray(img.crop((l, t, l + STORE, t + STORE)))
+    side = min(img.size)
+    l, t = (img.width - side) / 2, (img.height - side) / 2
+    return np.asarray(img.resize((STORE, STORE), Image.BILINEAR, box=(l, t, l + side, t + side)))
 
 
 def normalise(x):

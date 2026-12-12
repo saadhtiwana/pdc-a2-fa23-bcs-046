@@ -4,6 +4,7 @@ from pathlib import Path
 
 import torch
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from PIL import Image
 
 from train import build_model, load_image, to_input
 
@@ -11,6 +12,7 @@ HERE = Path(__file__).parent
 METRICS = json.loads((HERE / "metrics.json").read_text())
 KEYS = ("accuracy", "model_version", "trained_on_batch", "gpus", "train_minutes", "student_id")
 
+Image.MAX_IMAGE_PIXELS = 20_000_000  # the API is public: refuse huge images (PIL errors above 2x this)
 torch.set_num_threads(2)
 ckpt = torch.load(HERE / "model.pt", map_location="cpu", weights_only=True)
 CLASSES = ckpt["classes"]
