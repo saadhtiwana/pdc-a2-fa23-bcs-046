@@ -81,7 +81,7 @@ def _decode(job):
 
 
 def build_cache(images, ids):
-    """Decode every JPEG once (4 CPUs are the bottleneck); epochs then read raw pixels."""
+    """Decode every JPEG once; epochs then read raw pixels from local disk."""
     t, n = time.time(), len(ids)
     need = n * STORE * STORE * 3
     free = shutil.disk_usage(CACHE_FILE.parent).free
@@ -89,7 +89,7 @@ def build_cache(images, ids):
     assert free > need, "not enough disk for the image cache"
     with open(CACHE_FILE, "wb") as f:
         f.truncate(need)
-    with Pool(os.cpu_count()) as pool:
+    with Pool(8 if LOCAL else 32) as pool:  # more than 4 CPUs: workers mostly wait for the slow /kaggle/input disk
         for k, _ in enumerate(pool.imap_unordered(
                 _decode, ((i, images / f"{x}.jpg", n) for i, x in enumerate(ids)), chunksize=64), 1):
             if k % 20_000 == 0:
